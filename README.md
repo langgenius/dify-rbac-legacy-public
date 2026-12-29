@@ -1,4 +1,4 @@
-# Dify Enterprise Legacy RBAC
+# Dify Enterprise RBAC
 
 **English** · [简体中文](README.zh-CN.md)
 
@@ -289,7 +289,7 @@ The main files are:
 - `pkg/rbac/biz/*_test.go`
   - add tests for the new permission key, validation, and default templates
 
-If the new key needs to appear in the enterprise admin UI, also update the consuming repo ([Dify Enterprise Legacy](https://github.com/langgenius/dify-enterprise-legacy-public/tree/main/web)) files that render RBAC permission names and i18n labels.
+If the new key needs to appear in the enterprise admin UI, also update the consuming repo ([Dify Enterprise](https://github.com/langgenius/dify-enterprise-public/tree/main/web)) files that render RBAC permission names and i18n labels.
 
 ### 3. Update the enterprise database
 
@@ -434,4 +434,4 @@ make build
 
 ## Related repositories
 
-[Enterprise](https://github.com/langgenius/dify-enterprise-legacy-public) · [Docker Compose](https://github.com/langgenius/dify-enterprise-legacy-docker-compose-public) · [Helm](https://github.com/langgenius/dify-enterprise-legacy-helm-public)
+[Enterprise](https://github.com/langgenius/dify-enterprise-public) · [Docker Compose](https://github.com/langgenius/dify-enterprise-docker-compose-public) · [Helm](https://github.com/langgenius/dify-enterprise-helm-public)

@@ -1,4 +1,4 @@
-# Dify Enterprise Legacy RBAC
+# Dify Enterprise RBAC
 
 [English](README.md) · **简体中文**
 
@@ -143,7 +143,7 @@ TEST_MYSQL_DSN='root:rbac_test_password@tcp(127.0.0.1:3306)/?charset=utf8mb4&par
 - 在 `pkg/rbac/biz/rbac.go` 新增常量，更新允许列表及需要继承权限的内置角色。网关场景变化时同步调整 `resolveRBACCheckAccessRequest`。
 - 在 `pkg/rbac/biz/access_policy.go` 更新校验、内置模板及增删改错误处理。
 - 在 `pkg/rbac/errors/errors.go` 添加明确的业务错误码，在 `pkg/rbac/biz/*_test.go` 覆盖校验和默认模板。
-- 如需在管理界面显示权限，请同步更新[企业版前端](https://github.com/langgenius/dify-enterprise-legacy-public/tree/main/web)的名称和翻译。
+- 如需在管理界面显示权限，请同步更新[企业版前端](https://github.com/langgenius/dify-enterprise-public/tree/main/web)的名称和翻译。
 
 ### 3. 更新企业数据库
 
@@ -188,4 +188,4 @@ make build
 
 ## 相关仓库
 
-[企业版主仓库](https://github.com/langgenius/dify-enterprise-legacy-public) · [Docker Compose](https://github.com/langgenius/dify-enterprise-legacy-docker-compose-public) · [Helm](https://github.com/langgenius/dify-enterprise-legacy-helm-public)
+[企业版主仓库](https://github.com/langgenius/dify-enterprise-public) · [Docker Compose](https://github.com/langgenius/dify-enterprise-docker-compose-public) · [Helm](https://github.com/langgenius/dify-enterprise-helm-public)
