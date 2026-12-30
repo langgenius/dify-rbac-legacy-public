@@ -1539,6 +1539,21 @@ func (r *accessPolicyRepo) DeleteAccessPolicyMemberBindings(ctx context.Context,
 	if err != nil {
 		return err
 	}
+	// Locked bindings (e.g. the resource creator's) are immutable on every
+	// replace path; deleting them must be rejected the same way.
+	lockedCount, err := tx.Client().RBACAccessPolicyMemberBinding.Query().
+		Where(
+			rbacaccesspolicymemberbinding.ResourceAccessPolicyIDEQ(attachment.ID),
+			rbacaccesspolicymemberbinding.AccountIDIn(accountUUIDs...),
+			rbacaccesspolicymemberbinding.IsLockedEQ(true),
+		).
+		Count(ctx)
+	if err != nil {
+		return rollbackEnterpriseTx(tx, err)
+	}
+	if lockedCount > 0 {
+		return rollbackEnterpriseTx(tx, errors2.ErrorRBACAccessPolicyBindingLocked)
+	}
 	_, err = tx.Client().RBACAccessPolicyMemberBinding.Delete().
 		Where(
 			rbacaccesspolicymemberbinding.ResourceAccessPolicyIDEQ(attachment.ID),
