@@ -92,6 +92,14 @@ func (r *accessPolicyRepo) EnsureBuiltinAccessPolicies(ctx context.Context, tena
 	var updates []*enterprise_ent.RBACAccessPolicyUpdateOne
 	for _, tpl := range templates {
 		if row, ok := existingRowsByKey[tpl.PolicyKey]; ok {
+			// Only system-owned policies follow their template after the
+			// tenant row exists. A row derived from an enterprise custom
+			// template belongs to the workspace once seeded: tenant edits
+			// accepted by UpdateAccessPolicy must not be reverted here, and
+			// later template edits only apply to newly created workspaces.
+			if !biz.SystemOwnedAccessPolicy(tpl.IsBuiltin, tpl.Category) {
+				continue
+			}
 			permissionKeys := append([]string(nil), tpl.PermissionKeys...)
 			if row.Name != tpl.Name || row.Description != tpl.Description || row.ResourceType != rbacaccesspolicy.ResourceType(tpl.ResourceType) || row.Category != rbacaccesspolicy.Category(tpl.Category) || row.IsBuiltin != tpl.IsBuiltin || !slices.Equal(row.PermissionKeys, permissionKeys) {
 				updates = append(updates,

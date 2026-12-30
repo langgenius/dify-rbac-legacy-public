@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -1895,5 +1896,98 @@ func TestRBACRepo_DeleteBindingsByAccount(t *testing.T) {
 
 	if err := rbacRepo.DeleteBindingsByAccount(ctx, "not-a-uuid", accountA); err == nil {
 		t.Fatal("expected error for invalid tenant id")
+	}
+}
+
+func TestEnsureBuiltinAccessPoliciesKeepsTenantEditsOnCustomTemplatePolicies(t *testing.T) {
+	ctx := context.Background()
+	entClient, err := shareddata.NewEnterpriseClientWithMigrate(testdb.NewTestDataSourceForTest(t))
+	if err != nil {
+		t.Fatalf("NewEnterpriseClientWithMigrate: %v", err)
+	}
+	client := (*enterprise_ent.Client)(entClient)
+	defer client.Close()
+
+	data := &Data{enterpriseClient: client}
+	templateRepo := NewAccessPolicyTemplateRepo(data, nil)
+	repo := NewAccessPolicyRepo(data, nil, templateRepo)
+	if err := templateRepo.EnsureBuiltinAccessPolicyTemplates(ctx); err != nil {
+		t.Fatalf("EnsureBuiltinAccessPolicyTemplates: %v", err)
+	}
+	tpl, err := templateRepo.CreateAccessPolicyTemplate(ctx, &biz.AccessPolicyTemplate{
+		ResourceType:   biz.RBACResourceTypeApp,
+		PolicyKey:      "app.custom.enterprise",
+		Name:           "Enterprise custom",
+		PermissionKeys: []string{biz.RBACPermissionAppACLPreview},
+		Category:       biz.RBACRoleCategoryGlobalCustom,
+	})
+	if err != nil {
+		t.Fatalf("CreateAccessPolicyTemplate: %v", err)
+	}
+
+	tenantID := uuid.NewString()
+	if err := repo.EnsureBuiltinAccessPolicies(ctx, tenantID); err != nil {
+		t.Fatalf("seed tenant: %v", err)
+	}
+	row, err := client.RBACAccessPolicy.Query().
+		Where(
+			rbacaccesspolicy.TenantIDEQ(uuid.MustParse(tenantID)),
+			rbacaccesspolicy.PolicyKeyEQ("app.custom.enterprise"),
+		).
+		Only(ctx)
+	if err != nil {
+		t.Fatalf("query seeded custom policy: %v", err)
+	}
+
+	uc := biz.NewAccessPolicyUsecase(repo, templateRepo, nil)
+	edited := []string{biz.RBACPermissionAppACLEdit, biz.RBACPermissionAppACLPreview}
+	if _, err := uc.UpdateAccessPolicy(ctx, &biz.AccessPolicy{
+		ID:             row.ID.String(),
+		TenantID:       tenantID,
+		ResourceType:   biz.RBACResourceTypeApp,
+		Name:           "Workspace edit",
+		PermissionKeys: edited,
+	}); err != nil {
+		t.Fatalf("UpdateAccessPolicy: %v", err)
+	}
+	if _, err := templateRepo.UpdateAccessPolicyTemplate(ctx, &biz.AccessPolicyTemplate{
+		ID:             tpl.ID,
+		Name:           "Template edit",
+		PermissionKeys: []string{biz.RBACPermissionAppACLMonitor},
+	}); err != nil {
+		t.Fatalf("UpdateAccessPolicyTemplate: %v", err)
+	}
+
+	// List and matrix endpoints run this before every read.
+	if err := repo.EnsureBuiltinAccessPolicies(ctx, tenantID); err != nil {
+		t.Fatalf("EnsureBuiltinAccessPolicies: %v", err)
+	}
+	got, err := repo.GetAccessPolicy(ctx, tenantID, row.ID.String())
+	if err != nil {
+		t.Fatalf("GetAccessPolicy: %v", err)
+	}
+	keys := append([]string(nil), got.PermissionKeys...)
+	slices.Sort(keys)
+	if got.Name != "Workspace edit" || !slices.Equal(keys, edited) {
+		t.Fatalf("expected workspace edit to persist, got name=%q keys=%v", got.Name, keys)
+	}
+
+	// A workspace created after the template edit still inherits the new
+	// template content.
+	newTenantID := uuid.NewString()
+	if err := repo.EnsureBuiltinAccessPolicies(ctx, newTenantID); err != nil {
+		t.Fatalf("seed new tenant: %v", err)
+	}
+	fresh, err := client.RBACAccessPolicy.Query().
+		Where(
+			rbacaccesspolicy.TenantIDEQ(uuid.MustParse(newTenantID)),
+			rbacaccesspolicy.PolicyKeyEQ("app.custom.enterprise"),
+		).
+		Only(ctx)
+	if err != nil {
+		t.Fatalf("query new tenant custom policy: %v", err)
+	}
+	if fresh.Name != "Template edit" || !slices.Equal(fresh.PermissionKeys, []string{biz.RBACPermissionAppACLMonitor}) {
+		t.Fatalf("expected new workspace to inherit edited template, got name=%q keys=%v", fresh.Name, fresh.PermissionKeys)
 	}
 }
