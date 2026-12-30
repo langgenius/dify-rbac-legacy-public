@@ -1539,9 +1539,39 @@ func (r *accessPolicyRepo) DeleteAccessPolicyMemberBindings(ctx context.Context,
 	if err != nil {
 		return err
 	}
+	// Removing the whitelist row below takes the accounts off the resource,
+	// so their bindings on every policy of this resource go with it.
+	// Otherwise a binding left on another policy resurfaces as an explicit
+	// override when the account is re-added (for example by automatic
+	// workspace-member inclusion with the default policy).
+	attachments, err := tx.Client().RBACResourceAccessPolicy.Query().
+		Where(
+			rbacresourceaccesspolicy.TenantIDEQ(tid),
+			rbacresourceaccesspolicy.ResourceTypeEQ(rbacresourceaccesspolicy.ResourceType(resourceType)),
+			rbacresourceaccesspolicy.ResourceIDEQ(rid),
+		).
+		IDs(ctx)
+	if err != nil {
+		return rollbackEnterpriseTx(tx, err)
+	}
+	// Locked bindings (e.g. the resource creator's) are immutable on every
+	// replace path; deleting them must be rejected the same way.
+	lockedCount, err := tx.Client().RBACAccessPolicyMemberBinding.Query().
+		Where(
+			rbacaccesspolicymemberbinding.ResourceAccessPolicyIDIn(attachments...),
+			rbacaccesspolicymemberbinding.AccountIDIn(accountUUIDs...),
+			rbacaccesspolicymemberbinding.IsLockedEQ(true),
+		).
+		Count(ctx)
+	if err != nil {
+		return rollbackEnterpriseTx(tx, err)
+	}
+	if lockedCount > 0 {
+		return rollbackEnterpriseTx(tx, errors2.ErrorRBACAccessPolicyBindingLocked)
+	}
 	_, err = tx.Client().RBACAccessPolicyMemberBinding.Delete().
 		Where(
-			rbacaccesspolicymemberbinding.ResourceAccessPolicyIDEQ(attachment.ID),
+			rbacaccesspolicymemberbinding.ResourceAccessPolicyIDIn(attachments...),
 			rbacaccesspolicymemberbinding.AccountIDIn(accountUUIDs...),
 		).
 		Exec(ctx)
